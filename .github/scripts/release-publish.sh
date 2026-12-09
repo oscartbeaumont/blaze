@@ -5,6 +5,7 @@ die() { echo "::error::$*" >&2; exit 1; }
 
 targets=(aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu aarch64-apple-darwin)
 if [[ "$ARM64_ONLY" == true ]]; then targets=(aarch64-unknown-linux-gnu); fi
+pinned=$(tr -d '[:space:]' < crates/blaze-toolchain/PINNED)
 all_present=true
 verified=0
 for target in "${targets[@]}"; do
@@ -18,6 +19,15 @@ for target in "${targets[@]}"; do
   read -r hash file < "out/$archive.sha256"
   [[ "$hash" =~ ^[0-9a-f]{64}$ && "$file" == "$archive" ]] || die "invalid checksum for $archive"
   (cd out && printf '%s  %s\n' "$hash" "$archive" | sha256sum -c -)
+  # The binary and the shelf manifest it opens, out of the archive the installer will fetch
+  # (publish_from_run never ran the build job's check on these bytes).
+  staged="blaze-$TAG-$target"
+  rm -rf "check/$staged"
+  mkdir -p check
+  timeout -k 30 600 tar -xJf "out/$archive" -C check "$staged/blaze-$VERSION" "$staged/toolchain/$pinned" ||
+    die "$archive holds no $staged/blaze-$VERSION or no toolchain/$pinned (PINNED)"
+  bash .github/scripts/release-verify-pin.sh "check/$staged" "$VERSION" "$pinned"
+  rm -rf "check/$staged"
   verified=$((verified + 1))
 done
 (( verified > 0 )) || die "no release archives match $TAG"
@@ -49,20 +59,22 @@ if [[ "$MAIN_CANARY" != true ]]; then
   fi
 fi
 
-if [[ "$all_present" == true ]]; then
+# A channel pointer is one global version every installer target follows (site/install.sh reads
+# channels/<channel>, then v<version>/blaze-v<version>-<target>.tar.xz), so only a release holding
+# every target may move it. An ARM64-only fast hop moved canary alone, which would have sent every
+# macOS and x86-64 `--channel canary` install to a version with no archive for it.
+if [[ "$all_present" == true && "$ARM64_ONLY" != true ]]; then
   mkdir -p channels
   printf '%s\n' "$VERSION" > channels/canary
-  if [[ "$ARM64_ONLY" != true ]]; then
-    if [[ "$PROMOTE_STABLE" == true ]]; then
-      stable="$VERSION"
-    else
-      stable=$(curl --proto '=https' --tlsv1.2 -fsSL --max-time 30 --retry 3 https://blaze-releases.ix.dev/channels/stable | tr -d ' \r\n')
-      [[ "$stable" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || die "invalid stable channel pointer"
-    fi
-    printf '%s\n' "$stable" > channels/stable
-    if [[ "$MAIN_CANARY" != true ]]; then
-      timeout -k 30 120 gh release upload channels --repo "$GITHUB_REPOSITORY" --clobber channels/{stable,canary}
-    fi
+  if [[ "$PROMOTE_STABLE" == true ]]; then
+    stable="$VERSION"
+  else
+    stable=$(curl --proto '=https' --tlsv1.2 -fsSL --max-time 30 --retry 3 https://blaze-releases.ix.dev/channels/stable | tr -d ' \r\n')
+    [[ "$stable" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || die "invalid stable channel pointer"
   fi
-  timeout -k 30 180 "$BLAZE_SCRIPTS/r2_put" "{\"kind\": \"channels\", \"dir\": \"channels\", \"canary_only\": $ARM64_ONLY, \"run\": true}"
+  printf '%s\n' "$stable" > channels/stable
+  if [[ "$MAIN_CANARY" != true ]]; then
+    timeout -k 30 120 gh release upload channels --repo "$GITHUB_REPOSITORY" --clobber channels/{stable,canary}
+  fi
+  timeout -k 30 180 "$BLAZE_SCRIPTS/r2_put" '{"kind": "channels", "dir": "channels", "run": true}'
 fi

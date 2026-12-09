@@ -126,7 +126,7 @@ build_and_stage_target() {
   install -m 755 "$SRC/blaze-launcher" "$SRC/blaze-fact-shim" "$NAME/"
   ln -s "blaze-$BLAZE_RELEASE" "$NAME/blaze"
   cp -R "$shelf" "$NAME/toolchain"
-  [[ -f "$NAME/toolchain/$pinned" ]] || die "bundled toolchain shelf missing pinned manifest $pinned for $TARGET"
+  bash .github/scripts/release-verify-pin.sh "$NAME" "$BLAZE_RELEASE" "$pinned"
   chmod 644 "$NAME/toolchain/"*
   if [[ "$TARGET" == aarch64-unknown-linux-gnu ]]; then
     bash .github/scripts/release-smoke.sh "$PWD/$NAME/blaze"
