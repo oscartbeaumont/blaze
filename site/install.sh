@@ -223,6 +223,31 @@ unpack_archive() {
             "Download blaze-<version>-$target.tar.xz from https://github.com/$REPO/releases and name it in BLAZE_ARCHIVE."
 }
 
+# The release named has no build for this machine. Say which release does, with the exact command,
+# instead of leaving a dead end; installing an older release is the person's call, not ours.
+missing_target_fail() {
+    _have=""
+    if [ -z "$VERSION" ] && [ "$RELEASES" = https://blaze-releases.ix.dev ]; then
+        step "looking for the newest release with a build for $target"
+        if fetch "https://api.github.com/repos/$REPO/releases?per_page=50" "$tmp/releases.json" 2>/dev/null; then
+            _have=$(sed -n -E "s/.*\"name\": *\"blaze-v([0-9][0-9.]*)-$target\.(gz|tar\.xz|tar\.gz)\".*/\1/p" "$tmp/releases.json" | head -n 1)
+        fi
+    fi
+    if [ -n "$VERSION" ]; then
+        fail "blaze release $tag has no build for $machine." \
+            "Its files: https://github.com/$REPO/releases/tag/$tag"
+    elif [ -n "$_have" ]; then
+        fail "blaze's $CHANNEL release (${tag#v}) was published without a build for $machine." \
+            "The newest release with one is $_have. Install it with:
+    curl -fsSL https://ix.dev/blaze | sh -s -- --version $_have
+Tracking: https://github.com/$REPO/issues"
+    else
+        fail "blaze's $CHANNEL release (${tag#v}) was published without a build for $machine." \
+            "Its files: https://github.com/$REPO/releases/tag/$tag
+Tracking: https://github.com/$REPO/issues"
+    fi
+}
+
 install_mode=stream
 want_sysroot_sha=""
 sysroot_asset=""
@@ -327,8 +352,7 @@ $releases/$tag/SHA256SUMS"
             asset="$tgz_asset"
             want_arc_sha="$want_tgz"
         else
-            fail "blaze release $tag has no build ($gz_asset or $xz_asset) for $machine." \
-                "Its files: https://github.com/$REPO/releases/tag/$tag"
+            missing_target_fail
         fi
         is_sha256_hex "$want_arc_sha" ||
             fail "invalid SHA-256 entry in SHA256SUMS for $asset." "$want_arc_sha"

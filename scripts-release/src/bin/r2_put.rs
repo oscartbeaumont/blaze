@@ -35,11 +35,10 @@ struct Args {
     tag: String,
     pin: String,
     run: bool,
-    canary_only: bool,
 }
 
 impl Input for Args {
-    const FIELDS: &'static [&'static str] = &["kind", "dir", "tag", "pin", "run", "canary_only"];
+    const FIELDS: &'static [&'static str] = &["kind", "dir", "tag", "pin", "run"];
 
     fn parse(f: &Fields<'_>) -> Result<Self, InputError> {
         Ok(Self {
@@ -48,7 +47,6 @@ impl Input for Args {
             tag: f.str("tag", Some(""))?,
             pin: f.str("pin", Some(""))?,
             run: f.bool("run", Some(false))?,
-            canary_only: f.bool("canary_only", Some(false))?,
         })
     }
 }
@@ -289,10 +287,8 @@ fn planned(args: &Args) -> Result<Vec<Put>, String> {
             ("native", IMMUTABLE, archives)
         }
         "channels" => {
-            let channels: &[&str] =
-                if args.canary_only { &["canary"] } else { &["stable", "canary"] };
             let mut paths = Vec::new();
-            for channel in channels {
+            for channel in ["stable", "canary"] {
                 let path = root.join(channel);
                 let meta = fs::symlink_metadata(&path)
                     .map_err(|e| format!("reading {}: {e}", path.display()))?;
@@ -693,7 +689,6 @@ fn selftest() -> Result<(), String> {
         tag: "v0.2".to_owned(),
         pin: String::new(),
         run: false,
-        canary_only: false,
     };
     write("SHA256SUMS", b"")?;
     expect(
@@ -775,7 +770,6 @@ fn selftest() -> Result<(), String> {
         tag: "v0.2".to_owned(),
         pin: digest.clone(),
         run: false,
-        canary_only: false,
     };
     let sysroot_puts = planned(&sysroot_args)?;
     expect(
@@ -841,8 +835,12 @@ fn selftest() -> Result<(), String> {
         "sorted channel keys with a short cache lifetime",
     );
     fs::remove_file(path.join("stable")).map_err(|e| e.to_string())?;
-    args.canary_only = true;
-    expect(SCRIPT, keys(&planned(&args)?) == ["channels/canary"], "canary-only without stable");
+    expect(
+        SCRIPT,
+        planned(&args).is_err_and(|e| e.contains("stable")),
+        "refuse moving canary without stable",
+    );
+    write("stable", b"0.2\n")?;
     for invalid in [b"0.2".as_slice(), b"v0.2\n", b"0.2\r\n", b"0.2\n0.3\n"] {
         write("canary", invalid)?;
         expect(

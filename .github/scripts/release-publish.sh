@@ -83,20 +83,22 @@ if [[ "$MAIN_CANARY" != true ]]; then
   fi
 fi
 
-if [[ "$all_present" == true ]]; then
+# Channel pointers are what `curl -fsSL https://ix.dev/blaze | sh` installs on every platform, so only a
+# release carrying every target moves them. An ARM64-only fast-hop is published under its tag and
+# reachable with --version, never through a channel: pointing canary at one left macOS and Linux
+# x86-64 installs with no build to download.
+if [[ "$all_present" == true && "$ARM64_ONLY" != true ]]; then
   mkdir -p channels
   printf '%s\n' "$VERSION" > channels/canary
-  if [[ "$ARM64_ONLY" != true ]]; then
-    if [[ "$PROMOTE_STABLE" == true ]]; then
-      stable="$VERSION"
-    else
-      stable=$(curl --proto '=https' --tlsv1.2 -fsSL --max-time 30 --retry 3 https://blaze-releases.ix.dev/channels/stable | tr -d ' \r\n')
-      [[ "$stable" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || die "invalid stable channel pointer"
-    fi
-    printf '%s\n' "$stable" > channels/stable
-    if [[ "$MAIN_CANARY" != true ]]; then
-      timeout -k 30 120 gh release upload channels --repo "$GITHUB_REPOSITORY" --clobber channels/{stable,canary}
-    fi
+  if [[ "$PROMOTE_STABLE" == true ]]; then
+    stable="$VERSION"
+  else
+    stable=$(curl --proto '=https' --tlsv1.2 -fsSL --max-time 30 --retry 3 https://blaze-releases.ix.dev/channels/stable | tr -d ' \r\n')
+    [[ "$stable" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || die "invalid stable channel pointer"
   fi
-  timeout -k 30 180 "$BLAZE_SCRIPTS/r2_put" "{\"kind\": \"channels\", \"dir\": \"channels\", \"canary_only\": $ARM64_ONLY, \"run\": true}"
+  printf '%s\n' "$stable" > channels/stable
+  if [[ "$MAIN_CANARY" != true ]]; then
+    timeout -k 30 120 gh release upload channels --repo "$GITHUB_REPOSITORY" --clobber channels/{stable,canary}
+  fi
+  timeout -k 30 180 "$BLAZE_SCRIPTS/r2_put" '{"kind": "channels", "dir": "channels", "run": true}'
 fi
