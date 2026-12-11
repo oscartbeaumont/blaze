@@ -8,7 +8,11 @@ if [[ "$version" != "blaze $BLAZE_RELEASE "* ]]; then
   exit 1
 fi
 echo "$version"
-timeout -k 5 15 "$bin" toolchain
+toolchain=$(timeout -k 5 15 "$bin" toolchain)
+echo "$toolchain"
+pin=$(sed -n 's/.*(toolchain \([0-9a-f]\{64\}\)).*/\1/p' <<< "$toolchain")
+shelf="${BLAZE_HOME:-$HOME/.blaze}/toolchain"
+[[ -n "$pin" && -f "$shelf/$pin" ]] || { echo "::error::toolchain ${pin:-(unnamed)} is not on $shelf" >&2; exit 1; }
 smoke=$(mktemp -d "$RUNNER_TEMP/release-smoke.XXXXXX")
 trap 'rm -rf "$smoke"' EXIT
 mkdir "$smoke/src"

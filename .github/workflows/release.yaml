@@ -196,28 +196,39 @@ jobs:
             sudo prlimit --pid "$$" --memlock=unlimited:unlimited
             ulimit -l unlimited
           fi
-          stage="$RUNNER_TEMP/smoke-bin"
-          mkdir -p "$stage"
-          for bin in blaze blaze-launcher blaze-fact-shim; do
-            base="${bin}-${TAG}-${TARGET}"
-            (cd dist && sha256sum -c "${base}.gz.sha256")
-            gzip -dc "dist/${base}.gz" > "$stage/${bin}"
-            want=$(awk '{print $1}' "dist/${base}.sha256")
-            got=$(sha256sum "$stage/${bin}" | awk '{print $1}')
-            [[ "$got" == "$want" ]] || { echo "::error::SHA-256 mismatch for ${bin}" >&2; exit 1; }
-            chmod 755 "$stage/${bin}"
-          done
-          sysroot="sysroot-${TAG}-${TARGET}.bzsb01"
-          (cd dist && sha256sum -c "${sysroot}.sha256")
-          timeout -k 10 120 "$stage/blaze" sysroot fetch --file "dist/${sysroot}" --target "$TARGET"
-          bash .github/scripts/release-smoke.sh "$stage/blaze"
+          bash .github/scripts/release-verify-target.sh
+
+  # The darwin build is cross-compiled, so this is the first place it runs before users get it.
+  smoke-aarch64-apple-darwin:
+    needs: [build]
+    if: inputs.publish_from_run == '' && inputs.targets != 'aarch64-unknown-linux-gnu'
+    runs-on: macos-26
+    timeout-minutes: 10
+    env:
+      BLAZE_RELEASE: ${{ needs.build.outputs.version }}
+      TAG: ${{ needs.build.outputs.tag }}
+      TARGET: aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: blaze-${{ needs.build.outputs.tag }}-aarch64-apple-darwin
+          path: dist
+      - name: Verify single-file gzip stream and BZSB01 sysroot on macOS arm64
+        run: |
+          set -euo pipefail
+          brew install coreutils
+          PATH="$(brew --prefix coreutils)/libexec/gnubin:$PATH"
+          bash .github/scripts/release-verify-target.sh
 
   publish:
-    needs: [build, smoke-x86_64]
+    needs: [build, smoke-x86_64, smoke-aarch64-apple-darwin]
     if: >-
       always() && !cancelled() && needs.build.result == 'success' &&
       (inputs.publish_from_run != '' || inputs.targets == 'aarch64-unknown-linux-gnu' ||
-       needs.smoke-x86_64.result == 'success')
+       (needs.smoke-x86_64.result == 'success' && needs.smoke-aarch64-apple-darwin.result == 'success'))
     runs-on: [self-hosted, arm64, ix, ix-cpu-32]
     timeout-minutes: 35
     permissions:
