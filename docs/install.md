@@ -58,7 +58,8 @@ The installer downloads the build for your machine from blaze's releases
 the [GitHub releases](https://github.com/indexable-inc/blaze/releases) list the same ones with
 their notes), checks it against the checksums
 published with it, puts `blaze` in `~/.blaze/bin` (or `$BLAZE_HOME/bin`, printing the `PATH` line for zsh, bash, fish, and nushell if it is not already on `PATH`), and runs `blaze toolchain`, which on v2
-prints the pinned nightly and downloads nothing. It asks nothing. Run it again to upgrade. Public
+prints the pinned nightly and downloads nothing; the install fails if that toolchain is not on
+the shelf. It asks nothing. Run it again to upgrade. Public
 releases use `MAJOR.MINOR[.PATCH]` milestones (`0.1`, `0.2`, `1.0`), while daily `canary` builds
 stay dated (`0.YYYYMMDD.N`); releases come in two channels ([release.md](release.md)): **stable**,
 the default, and **canary**, the newest release. End the line with

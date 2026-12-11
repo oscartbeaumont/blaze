@@ -475,14 +475,21 @@ fi
 # ---------------------------------------------------------------------------------------------
 # Streaming BZSB01 std/bstd sysroot into ~/.blaze/store (zero tar, zero xz, zero loose .rs files)
 
-if [ "$install_mode" = archive ]; then
-    if [ -n "$NO_TOOLCHAIN" ]; then
-        step "Rust (the nightly blaze pins) is downloaded at the first build"
-    elif BLAZE_HOME="$blaze_home" "$bin/blaze" toolchain >"$tmp/toolchain"; then
-        step "$(cat "$tmp/toolchain")"
-    else
-        fail "blaze is installed, but the Rust it builds with could not be downloaded; the first build tries again."
+# A blaze whose toolchain manifest is not on the shelf cannot build anything.
+check_toolchain_shelf() {
+    BLAZE_HOME="$blaze_home" "$bin/blaze" toolchain >"$tmp/toolchain" 2>"$tmp/error" ||
+        fail "\`blaze toolchain\` failed." "$(cat "$tmp/error")"
+    pin=$(sed -n 's/.*(toolchain \([0-9a-f]\{64\}\)).*/\1/p' "$tmp/toolchain")
+    if [ -z "$pin" ]; then
+        say "note: this blaze does not name its toolchain, so its shelf was not checked."
+    elif [ ! -f "$blaze_home/toolchain/$pin" ]; then
+        fail "this release is broken: the toolchain blaze needs is not on its shelf." \
+            "missing: $blaze_home/toolchain/$pin"
     fi
+}
+
+if [ "$install_mode" = archive ]; then
+    check_toolchain_shelf
 elif [ -n "$NO_TOOLCHAIN" ]; then
     step "BZSB01 sysroot stream skipped (--no-toolchain); run \`blaze sysroot fetch\` anytime"
 else
@@ -510,6 +517,7 @@ else
     else
         fail "blaze is installed, but streaming the BZSB01 sysroot bundle failed; run \`blaze sysroot fetch\` to retry."
     fi
+    check_toolchain_shelf
 fi
 
 if [ -z "$NO_MAN" ]; then
