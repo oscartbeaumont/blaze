@@ -31,7 +31,8 @@ the standard library is part of a compiler.
 
 - **Name:** `blaze-<date>` (`blaze-2026-10-27`), after the date of the Rust nightly it is built
   from (`pins/toolchain`, `nightly-2026-10-27`). `blaze toolchain` prints the pin
-  (`Rust nightly-2026-10-27`) and takes no flags.
+  and the id of the toolchain manifest it opens
+  (`Rust nightly-2026-10-27 (toolchain <id>)`) and takes no flags.
 - **Bytes:** the upstream nightly's archives are named with their sha256 in `pins/rust.txt`
   (written by `scripts/src/bin/toolchain_pins.rs`, read at compile time by `crates/blaze-pins`, the one
   Rust reader of `pins/`; [pins/README.md](../pins/README.md)), with its version line,

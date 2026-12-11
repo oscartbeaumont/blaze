@@ -1969,7 +1969,7 @@ fn command(
         "jit-exec" => jit_exec::command(cx, args, fs, env, host, &clock, rng, out, err, phases, heap),
         "toolchain" => {
             let tc = include_str!("../../../pins/toolchain").trim();
-            out.line(cx, format_args!("Rust {tc}"))?;
+            out.line(cx, format_args!("Rust {tc} (toolchain {})", blaze_toolchain::PINNED))?;
             Ok(Status::OK)
         }
         "warm-toolchain" => engine_check::warm_toolchain(cx, args, fs, env, net, host, &clock, rng, out, err, phases, heap),
